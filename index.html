@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Diabetes Drugs — Drag & Drop Match</title>
+<style>
+  :root{
+    --bg:#050816; --card:#101827; --ink:#e8eefc; --muted:#9ca3c7;
+    --ok:#22c55e; --bad:#ef4444; --accent:#6366f1;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;
+    background:radial-gradient(1200px 800px at 5% -10%, #1e293b, #020617 55%);
+    color:var(--ink);
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+  }
+  header{padding:18px 20px 0}
+  h1{margin:0 0 6px; font-size:clamp(20px,3.2vw,30px); font-weight:850}
+  p.lead{margin:0; color:var(--muted); max-width:1100px}
+  .wrap{display:grid; gap:16px; padding:10px 20px 26px}
+  @media (min-width:1000px){ .wrap{grid-template-columns:1fr 1fr;} }
+  .panel{
+    background:linear-gradient(180deg,#111827,#020617);
+    border-radius:16px;
+    border:1px solid #1f2937;
+    padding:16px;
+    box-shadow:0 18px 45px rgba(0,0,0,.55);
+  }
+  .panel h2{margin:0 0 10px; font-size:18px; color:#c7d2fe}
+  .list,.grid{display:grid; gap:10px}
+  .list{grid-auto-rows:minmax(48px,auto)}
+  .pill{
+    background:#020617;
+    border-radius:12px;
+    border:1px solid #293548;
+    padding:10px 12px;
+    font-weight:750;
+    cursor:grab;
+    user-select:none;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    transition:transform .08s ease, border-color .12s ease;
+  }
+  .pill:hover{border-color:#6366f1}
+  .pill:active{transform:scale(.98); cursor:grabbing}
+  .pill.lock{cursor:default; opacity:.55; border-color:#374151}
+  .desc{
+    border-radius:12px;
+    border:1.5px dashed #283548;
+    padding:12px;
+    min-height:72px;
+    background:#020617;
+    display:grid;
+    align-items:center;
+    transition:border-color .12s ease, background .12s ease;
+  }
+  .desc .slotTitle{font-size:13px; font-weight:850; color:#c7d2fe; margin-bottom:4px}
+  .desc .text{font-size:14px; line-height:1.34; color:#e5e7eb}
+  .desc .accept{font-size:12px; font-style:italic; color:#9ca3c7; margin-top:6px}
+  .desc.correct{border-color:var(--ok); background:rgba(34,197,94,.08)}
+  .desc.wrong{border-color:var(--bad); background:rgba(239,68,68,.08)}
+  .footer{
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
+    margin-top:10px;
+  }
+  .btn{
+    border:none; border-radius:999px; padding:9px 14px;
+    font-weight:850; cursor:pointer;
+    background:linear-gradient(180deg,#6366f1,#4f46e5);
+    color:white; box-shadow:0 8px 25px rgba(79,70,229,.55);
+  }
+  .btn.secondary{
+    background:#111827; color:#e5e7eb; box-shadow:none; border:1px solid #374151;
+  }
+  .score{font-weight:850}
+  .tiny{font-size:12px; color:#9ca3c7}
+  .tag{
+    display:inline-block; padding:.2em .6em; border-radius:999px;
+    border:1px solid #374151; font-size:11px; color:#c7d2fe;
+  }
+  .bucket{display:flex; gap:6px; flex-wrap:wrap}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+</style>
+</head>
+
+<body>
+<header>
+  <h1>Drugs Used in Diabetes — Drag & Drop Match 🧠💉</h1>
+  <p class="lead">
+    Drag each <b>drug name</b> (left) onto its matching <b>description</b> (right).
+    Shuffles on load and via <b>Shuffle</b>. Tap/click a drug then tap a description for mobile.
+  </p>
+</header>
+
+<div class="wrap">
+  <section class="panel">
+    <h2>Drugs</h2>
+    <div id="drugList" class="list"></div>
+    <div class="footer">
+      <div class="bucket" id="legend"></div>
+      <div>
+        <button id="shuffle" class="btn">Shuffle</button>
+        <button id="reset" class="btn secondary">Reset</button>
+      </div>
+    </div>
+    <p class="tiny">Source: LECT_Drugs Used in Diabetes (Konorev).</p>
+  </section>
+
+  <section class="panel">
+    <h2>Descriptions</h2>
+    <div id="descGrid" class="grid"></div>
+    <div class="footer">
+      <div id="scoreArea" class="score">0 / 28 correct</div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ========= DATA (from lecture) =========
+   “Important” info included = class + core MOA + key PK/uses/AEs/interactions emphasized in slides.
+*/
+const ITEMS = [
+  // ---------------- Insulins ----------------
+  {id:"aspart", label:"Aspart", group:"Insulin — Rapid-acting",
+   desc:`Rapid-acting insulin (mutation blocks dimers/hexamers → faster absorption). Use: postprandial hyperglycemia; <b>SC only</b> right before meals. PK: <span class="mono">onset 5–15 min • peak 1–1.5 h • duration 3–4 h</span>.`},
+
+  {id:"lispro", label:"Lispro", group:"Insulin — Rapid-acting",
+   desc:`Rapid-acting insulin; used for postprandial hyperglycemia as mealtime SC insulin. PK: <span class="mono">onset 5–15 min • peak 1–1.5 h • duration 3–4 h</span>.`},
+
+  {id:"glulisine", label:"Glulisine", group:"Insulin — Rapid-acting",
+   desc:`Rapid-acting insulin; mealtime SC insulin for postprandial hyperglycemia. PK: <span class="mono">onset 5–15 min • peak 1–1.5 h • duration 3–4 h</span>.`},
+
+  {id:"regular", label:"Regular insulin", group:"Insulin — Short-acting",
+   desc:`Short-acting (unmodified zinc insulin crystals). Uses: basal maintenance/overnight coverage; if used for postprandial control inject ~<b>45 min before meal</b>; can be <b>IV in urgent situations</b>. PK: <span class="mono">onset 30 min–1 h • peak ~2 h • duration 6–8 h</span>.`},
+
+  {id:"nph", label:"NPH", group:"Insulin — Intermediate (NPH)",
+   desc:`Intermediate-acting NPH (protamine + zinc insulin complex). Uses: basal maintenance and/or overnight coverage; use declining (replaced by long-acting). PK: <span class="mono">onset 2–4 h • peak 6–7 h • duration 10–20 h</span>.`},
+
+  {id:"detemir", label:"Detemir", group:"Insulin — Long-acting",
+   desc:`Long-acting insulin: Lys29 myristoylated → binds strongly to albumin (peakless basal). Use: basal maintenance (1–2 SC injections daily). PK class summary: <span class="mono">onset 30 min–1.5 h • duration 17–>42 h • peak flat/peakless</span>.`},
+
+  {id:"glargine", label:"Glargine", group:"Insulin — Long-acting",
+   desc:`Long-acting insulin: AA substitutions → soluble at low pH (~4) but precipitates at physiologic pH (~7) → sustained “peakless” basal. Use: basal maintenance (1–2 SC daily). PK class summary: <span class="mono">onset 30 min–1.5 h • duration 17–>42 h • peak flat</span>.`},
+
+  {id:"degludec", label:"Degludec", group:"Insulin — Long-acting",
+   desc:`Ultra-long insulin: Lys29 conjugated to hexadecanoic acid → forms large multimeric complexes at injection site → prolonged peakless basal. Use: basal maintenance (1–2 SC daily). PK class summary: <span class="mono">onset 30 min–1.5 h • duration 17–>42 h • peak flat</span>.`},
+
+  // Big insulin “important” adverse effects (shared concept embedded where relevant)
+  // ---------------- Amylin analog ----------------
+  {id:"pramlintide", label:"Pramlintide", group:"Amylin analog",
+   desc:`Amylin analog (likely via CNS amylin receptors). MOA: enhances insulin action by <b>inhibiting glucagon</b>, <b>decreasing gastric emptying</b>, and causing <b>satiety</b>. Use: T1D and T2D on mealtime insulin; SC before meals for postprandial control. PK: <span class="mono">rapid onset • peak 20 min • duration ~3 h</span>. AEs: GI (n/v/d, anorexia) + <b>severe hypoglycemia if combined with insulin</b>. Interaction: enhances anticholinergic constipation.`},
+
+  // ---------------- Incretin mimetics (GLP-1) ----------------
+  {id:"exenatide", label:"Exenatide", group:"GLP-1 receptor agonist",
+   desc:`GLP-1 receptor agonist (Gs GPCR → ↑AC → ↑cAMP → ↑PKA → ↑glucose-dependent insulin secretion). Also ↓gastric emptying + ↑satiety; GLP-1 decreases glucagon. Drug detail: recombinant exendin-4 (Gila monster saliva protein) with GLP-1 activity; <span class="mono">t½ ~2.4 h</span>. Use: T2D not adequately controlled on metformin/SU/TZDs; can improve glycemia and induce weight loss. AEs: GI (n/v/d, anorexia); lower hypoglycemia risk vs insulin/SU (but reduce other meds to avoid hypoglycemia).`},
+
+  {id:"liraglutide", label:"Liraglutide", group:"GLP-1 receptor agonist",
+   desc:`GLP-1 receptor agonist (Gs GPCR → ↑cAMP/PKA → ↑glucose-dependent insulin secretion; GLP-1 ↓glucagon; ↑satiety; ↓gastric emptying). Drug detail: GLP-1 analog (97% homology), lipid-modified → albumin binding; <span class="mono">t½ ~11–15 h</span>. Use/AEs: T2D when not controlled on other agents; improves glycemia, induces weight loss; GI AEs common; lower hypoglycemia risk unless combined with other agents.`},
+
+  {id:"semaglutide", label:"Semaglutide", group:"GLP-1 receptor agonist",
+   desc:`GLP-1 receptor agonist; lipid-modified, albumin binding, resistant to DPP-4 degradation; <span class="mono">t½ ~1 week</span>. Mechanism/clinical use similar to GLP-1 class: improves glycemia, promotes weight loss, GI AEs; adjust other diabetes meds to avoid hypoglycemia.`},
+
+  {id:"tirzepatide", label:"Tirzepatide", group:"Dual GIP/GLP-1 agonist",
+   desc:`Dual GLP-1/GIP receptor agonist: analog of GIP linked to long-chain fatty acid → active at both GLP-1 and GIP receptors; acylation → albumin binding → prolonged action with <b>once-weekly dosing</b>. Clinical: similar to GLP-1 agonists; effectively lowers HbA1c; substantial weight reduction; reduces BP; beneficial lipid effects. AEs: similar to GLP-1 agonists (GI).`},
+
+  // ---------------- DPP-4 inhibitors ----------------
+  {id:"sitagliptin", label:"Sitagliptin", group:"DPP-4 inhibitor",
+   desc:`DPP-4 inhibitor (gliptin): DPP-4 is a serine protease that degrades GLP-1 and other incretins → inhibition ↑GLP-1 levels → effects similar to GLP-1 agonists. Use: adjunct to diet/exercise in T2D; mono- or combo-therapy (metformin/SU/TZDs); oral. AEs: predisposition to nasopharyngitis/URTI; hypoglycemia if combined with secretagogues (adjust doses).`},
+
+  {id:"linagliptin", label:"Linagliptin", group:"DPP-4 inhibitor",
+   desc:`DPP-4 inhibitor: blocks incretin degradation → ↑GLP-1 → enhanced glucose-dependent insulin secretion (GLP-1 effects). Use: T2D oral therapy (alone or with metformin/SU/TZDs). AEs: nasopharyngitis/URTI tendency; hypoglycemia risk if combined with insulin secretagogues (dose adjust).`},
+
+  {id:"alogliptin", label:"Alogliptin", group:"DPP-4 inhibitor",
+   desc:`DPP-4 inhibitor: inhibits serine protease DPP-4 → ↑GLP-1 → similar effects to GLP-1 agonists. Use: oral adjunct in T2D (mono or combo). AEs: nasopharyngitis/URTI; hypoglycemia if combined with insulin secretagogues.`},
+
+  // ---------------- KATP channel blockers (Sulfonylureas) ----------------
+  {id:"tolbutamide", label:"Tolbutamide", group:"Sulfonylurea (1st gen)",
+   desc:`Sulfonylurea (KATP channel blocker). MOA: binds <b>SUR1</b> (sulfonylurea receptor) → blocks K+ current through <b>Kir6.2</b> inward rectifier K+ channel → depolarization → Ca2+ entry → insulin release. 1st gen: lower potency; used infrequently. Use: T2D mono or combo. AEs: hypoglycemia, weight gain, “secondary failure.” Key interactions: ↑hypoglycemia with protein displacement (sulfonamides, clofibrate, salicylates/NSAIDs), ethanol, CYP inhibitors (azoles, gemfibrozil, cimetidine); ↓effect with beta-blockers/CCBs (↓insulin secretion) and CYP inducers (phenytoin, griseofulvin, rifampin).`},
+
+  {id:"glipizide", label:"Glipizide", group:"Sulfonylurea (2nd gen)",
+   desc:`2nd gen sulfonylurea (higher potency; low mg doses; fewer adverse effects vs 1st gen). MOA: SUR1 → blocks Kir6.2 KATP current → insulin release. Use: T2D mono or combo. AEs: hypoglycemia, weight gain, secondary failure. Interactions: same SU interaction list (NSAIDs/salicylates, ethanol, CYP inhibitors ↑effect; beta-blockers/CCBs and CYP inducers ↓effect).`},
+
+  {id:"glyburide", label:"Glyburide", group:"Sulfonylurea (2nd gen)",
+   desc:`2nd gen sulfonylurea (higher potency). MOA: SUR1/Kir6.2 KATP blockade → insulin secretion. Use: T2D mono or combo. AEs: hypoglycemia, weight gain, secondary failure. Interactions: protein displacement (sulfonamides/clofibrate/salicylates/NSAIDs), ethanol, CYP inhibitors ↑hypoglycemia; beta-blockers/CCBs and CYP inducers ↓effect.`},
+
+  {id:"glimepiride", label:"Glimepiride", group:"Sulfonylurea (2nd gen)",
+   desc:`2nd gen sulfonylurea (higher potency; fewer adverse effects vs 1st gen). MOA: SUR1/Kir6.2 KATP blockade → insulin release. Use: T2D mono or combo. AEs: hypoglycemia, weight gain, secondary failure. Interactions: same SU interaction list (NSAIDs/salicylates, ethanol, CYP inhibitors ↑effect; beta-blockers/CCBs and CYP inducers ↓effect).`},
+
+  // ---------------- Meglitinides ----------------
+  {id:"nateglinide", label:"Nateglinide", group:"Meglitinide",
+   desc:`Meglitinide (non-sulfonylurea) — KATP channel inhibition similar to sulfonylureas. PK: <span class="mono">t½ ~1–1.5 h • duration 4–6 h</span>. Use: control <b>postprandial hyperglycemia</b> in T2D; oral before meals; alone (isolated postprandial spikes) or combo. AEs: hypoglycemia, weight gain, secondary failure.`},
+
+  {id:"repaglinide", label:"Repaglinide", group:"Meglitinide",
+   desc:`Meglitinide — KATP inhibition similar to sulfonylureas. PK: <span class="mono">t½ ~1–1.5 h • duration 4–6 h</span>. Use: postprandial hyperglycemia control; oral before meals; mono or combo. AEs: hypoglycemia, weight gain, secondary failure.`},
+
+  // ---------------- Biguanide ----------------
+  {id:"metformin", label:"Metformin", group:"Biguanide",
+   desc:`Biguanide. MOA: activates <b>AMP-activated protein kinase (AMPK)</b>. Clinical: most commonly used oral agent for T2D; generally first-line; advantages: good efficacy, <b>no hypoglycemia</b>, <b>no weight gain</b>, oral, mono or combo; trials show ↓macro/microvascular complications. PK: <span class="mono">t½ 1.5–3 h</span>; not protein-bound; not metabolized; excreted unchanged by kidneys. AEs/contra: GI upset common; risk of <b>lactic acidosis</b> esp with hypoxia/renal/hepatic insufficiency; contraindicated with tissue hypoxia risk (HF, COPD), renal failure, chronic alcoholism/cirrhosis.`},
+
+  // ---------------- TZD ----------------
+  {id:"pioglitazone", label:"Pioglitazone", group:"Thiazolidinedione (TZD)",
+   desc:`TZD. MOA: ligand of <b>PPARγ</b> (nuclear receptor in fat/muscle/liver/endothelium) → gene expression changes (↑GLUT4, ↑IRS/PI3K; ↓PEPCK; ↓NF-κB/AP-1 per slide). PK: oral once daily; delayed onset (full effect 1–3 months); effects persist weeks–months after stopping; liver metabolism; t½ ↓ by CYP inducers (rifampin), ↑ by CYP inhibitors (gemfibrozil); safe in renal failure. Clinical: T2D alone or combo; delays progression from prediabetes; euglycemic (no hypoglycemia alone). AEs: weight gain + edema (worse with insulin); ↑vascular permeability; ↑ENaC expression → Na+/H2O reabsorption; <b>exacerbates HF</b> (contraindicated in CHF); osteoporosis/fractures (esp postmenopausal).`},
+
+  // ---------------- SGLT2 inhibitors ----------------
+  {id:"canagliflozin", label:"Canagliflozin", group:"SGLT2 inhibitor (gliflozin)",
+   desc:`SGLT2 inhibitor: kidneys filter ~160–180 g glucose/day; glucose reabsorbed in proximal tubule mainly by <b>SGLT2</b>; gliflozins inhibit SGLT2 → ↑glucose excretion → ↓hyperglycemia. Other effects: osmotic diuresis, weight loss, ↓BP, ↓uric acid; no hypoglycemia alone. Use: adults with T2D in combination; oral before first meal once daily; correct hypovolemia first. AEs: hypotension/hypovolemia (orthostasis, dizziness, syncope); genital mycotic + UTI; hypoglycemia if combined with insulin/secretagogues.`},
+
+  {id:"dapagliflozin", label:"Dapagliflozin", group:"SGLT2 inhibitor (gliflozin)",
+   desc:`SGLT2 inhibitor: blocks proximal tubule SGLT2 → ↑urinary glucose → ↓hyperglycemia; causes osmotic diuresis, weight loss, ↓BP, ↓uric acid; no hypoglycemia alone. Use: oral before first meal daily; correct hypovolemia first. AEs: hypotension/hypovolemia; genital mycotic + UTI; hypoglycemia if combined with insulin/secretagogues.`},
+
+  {id:"empagliflozin", label:"Empagliflozin", group:"SGLT2 inhibitor (gliflozin)",
+   desc:`SGLT2 inhibitor: inhibits SGLT2 → partial glucose reabsorption → ↑glucosuria → ↓hyperglycemia; osmotic diuresis, weight loss, ↓BP, ↓uric acid; no hypoglycemia alone. Use: adults with T2D combo therapy; oral before first meal daily; correct hypovolemia first. AEs: hypotension/hypovolemia (orthostasis/syncope); genital mycotic + UTI; hypoglycemia if combined with insulin/secretagogues.`},
+
+  // ---------------- Alpha-glucosidase inhibitors ----------------
+  {id:"acarbose", label:"Acarbose", group:"α-Glucosidase inhibitor",
+   desc:`α-Glucosidase inhibitor (intestinal). Only monosaccharides absorbed; competitively inhibits α-glycosidases on intestinal epithelium → defers starch/disaccharide digestion → ↓absorption → ↓postprandial hyperglycemia (insulin-sparing). Use: T2D mono or combo; oral at mealtime; no hypoglycemia alone; no weight gain. AEs: malabsorption/flatulence/diarrhea/abdominal bloating; hypoglycemia reported when combined with insulin/secretagogues.`},
+
+  {id:"miglitol", label:"Miglitol", group:"α-Glucosidase inhibitor",
+   desc:`α-Glucosidase inhibitor: competitive inhibition of intestinal α-glycosidases → delayed carbohydrate digestion/absorption → ↓postprandial hyperglycemia (insulin-sparing). Use: oral at mealtime; mono or combo; no hypoglycemia alone; no weight gain. AEs: flatulence/diarrhea/bloating; hypoglycemia when combined with insulin/secretagogues.`},
+];
+
+const $  = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+let picked = null;
+
+function buildGame(){
+  const drugList = $("#drugList");
+  const descGrid = $("#descGrid");
+  drugList.innerHTML = "";
+  descGrid.innerHTML = "";
+
+  const drugs = shuffle([...ITEMS]);
+  const targets = shuffle([...ITEMS]);
+
+  const groups = [...new Set(ITEMS.map(i => i.group))];
+  $("#legend").innerHTML = groups.map(g => `<span class="tag">${g}</span>`).join("");
+
+  drugs.forEach(d => {
+    const el = document.createElement("div");
+    el.className = "pill";
+    el.textContent = d.label;
+    el.dataset.id = d.id;
+    el.title = d.group;
+    el.setAttribute("draggable","true");
+    el.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", d.id));
+    el.addEventListener("click", () => { if(!el.classList.contains("lock")) picked = d.id; });
+    drugList.appendChild(el);
+  });
+
+  targets.forEach(t => {
+    const box = document.createElement("div");
+    box.className = "desc";
+    box.dataset.id = t.id;
+    box.innerHTML = `
+      <div class="slotTitle">Description</div>
+      <div class="text">${t.desc}</div>
+      <div class="accept">Drop the matching drug here</div>
+    `;
+    box.addEventListener("dragover", e => e.preventDefault());
+    box.addEventListener("drop", e => {
+      e.preventDefault();
+      handleDrop(e.dataTransfer.getData("text/plain"), box);
+    });
+    box.addEventListener("click", () => { if(picked) handleDrop(picked, box); });
+    descGrid.appendChild(box);
+  });
+
+  updateScore();
+}
+
+function handleDrop(id, box){
+  if(!id || box.classList.contains("correct")) return;
+  const pill = document.querySelector(`.pill[data-id="${id}"]`);
+  if(!pill || pill.classList.contains("lock")) return;
+
+  if(id === box.dataset.id){
+    box.classList.remove("wrong");
+    box.classList.add("correct");
+    box.querySelector(".accept").innerHTML = `✅ Matched: <b>${pill.textContent}</b>`;
+    pill.classList.add("lock");
+    pill.setAttribute("draggable","false");
+  } else {
+    box.classList.add("wrong");
+    box.querySelector(".accept").textContent = "❌ Not a match, try again.";
+    setTimeout(() => {
+      box.classList.remove("wrong");
+      box.querySelector(".accept").textContent = "Drop the matching drug here";
+    }, 750);
+  }
+  picked = null;
+  updateScore();
+}
+
+function updateScore(){
+  const correct = $$(".desc.correct").length;
+  $("#scoreArea").textContent = `${correct} / ${ITEMS.length} correct` + (correct===ITEMS.length ? " – All matched! 🎉" : "");
+}
+
+$("#shuffle").addEventListener("click", buildGame);
+$("#reset").addEventListener("click", () => {
+  $$(".pill").forEach(p => { p.classList.remove("lock"); p.setAttribute("draggable","true"); });
+  $$(".desc").forEach(d => {
+    d.classList.remove("correct","wrong");
+    const a = d.querySelector(".accept");
+    if(a) a.textContent = "Drop the matching drug here";
+  });
+  updateScore();
+});
+
+buildGame();
+</script>
+</body>
+</html>
